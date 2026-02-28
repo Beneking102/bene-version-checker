@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- CSP: restrict connect-src to only known APIs; no eval, no external scripts -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.osv.dev https://registry.npmjs.org https://pypi.org https://crates.io https://rubygems.org https://proxy.golang.org https://api.nuget.org https://search.maven.org https://packagist.org;">
+<title>Package Inspector</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111418;
+    --surface2: #181c22;
+    --border: #1e2530;
+    --border2: #2a3344;
+    --accent: #00d4ff;
+    --accent2: #0099bb;
+    --red: #ff4444;
+    --orange: #ff8c00;
+    --yellow: #ffd700;
+    --green: #00e676;
+    --text: #e8edf5;
+    --muted: #6b7a94;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 48px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+  }
+
+  .logo {
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 18px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  header h1 {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.5px;
+  }
+
+  header p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+    font-family: var(--mono);
+  }
+
+  .badge {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    border: 1px solid var(--accent2);
+    padding: 4px 10px;
+    background: rgba(0,212,255,0.05);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* Input section */
+  .input-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 28px;
+    margin-bottom: 32px;
+  }
+
+  .input-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .input-row {
+    display: grid;
+    grid-template-columns: 1fr 120px 160px auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .field { display: flex; flex-direction: column; }
+
+  input, select {
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 12px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(0,212,255,0.2);
+  }
+
+  input::placeholder { color: var(--muted); }
+
+  select option { background: #111; }
+
+  .scan-btn {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 12px 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .scan-btn:hover { background: #00eeff; transform: translateY(-1px); }
+  .scan-btn:active { transform: translateY(0); }
+  .scan-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* hint text */
+  .hint {
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* Loading */
+  .loading {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    padding: 20px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+  }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  .results { display: none; }
+
+  /* Top stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .stat-card.info::before { background: var(--accent); }
+  .stat-card.warn::before { background: var(--orange); }
+  .stat-card.danger::before { background: var(--red); }
+  .stat-card.ok::before { background: var(--green); }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .stat-card.info .stat-value { color: var(--accent); }
+  .stat-card.warn .stat-value { color: var(--orange); }
+  .stat-card.danger .stat-value { color: var(--red); }
+  .stat-card.ok .stat-value { color: var(--green); }
+
+  .stat-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+    font-family: var(--mono);
+  }
+
+  /* Package info bar */
+  .pkg-info {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .pkg-name {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .pkg-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pkg-meta span { color: var(--text); }
+
+  .version-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border: 1px solid;
+  }
+
+  .version-chip.queried { border-color: var(--border2); color: var(--muted); }
+  .version-chip.latest { border-color: var(--green); color: var(--green); background: rgba(0,230,118,0.05); }
+
+  /* CVE section */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .cve-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 10px;
+    border: 1px solid var(--border2);
+    color: var(--text);
+  }
+
+  .cve-list { display: flex; flex-direction: column; gap: 8px; }
+
+  .cve-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid;
+    padding: 16px 18px;
+    display: grid;
+    grid-template-columns: 140px 80px 1fr auto;
+    gap: 16px;
+    align-items: start;
+    transition: border-color 0.2s;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .cve-item:hover { border-color: var(--border2); background: var(--surface2); }
+  .cve-item.critical { border-left-color: #ff0000; }
+  .cve-item.high { border-left-color: var(--red); }
+  .cve-item.medium { border-left-color: var(--orange); }
+  .cve-item.low { border-left-color: var(--yellow); }
+  .cve-item.none { border-left-color: var(--border2); }
+
+  .cve-id {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .cve-score {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .score-critical { color: #ff0000; }
+  .score-high { color: var(--red); }
+  .score-medium { color: var(--orange); }
+  .score-low { color: var(--yellow); }
+  .score-none { color: var(--muted); }
+
+  .cve-desc {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .cve-date {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .cve-severity-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* No CVE */
+  .no-cve {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 32px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--green);
+  }
+
+  .no-cve p { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* Error */
+  .error-box {
+    display: none;
+    background: rgba(255,68,68,0.05);
+    border: 1px solid rgba(255,68,68,0.3);
+    padding: 20px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--red);
+    margin-bottom: 24px;
+  }
+
+  /* highest CVE highlight */
+  .top-cve-banner {
+    background: rgba(255,0,0,0.05);
+    border: 1px solid rgba(255,0,0,0.3);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .top-cve-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #ff4444;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .top-cve-id {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: #ff2222;
+  }
+
+  .top-cve-score {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    color: #ff0000;
+    margin-left: auto;
+  }
+
+  /* affected ranges */
+  .affected-tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    background: rgba(0,212,255,0.05);
+    border: 1px solid rgba(0,212,255,0.15);
+    color: var(--accent2);
+    margin-top: 4px;
+    margin-right: 4px;
+  }
+
+  @media (max-width: 700px) {
+    .input-row { grid-template-columns: 1fr 1fr; }
+    .scan-btn { grid-column: span 2; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    .cve-item { grid-template-columns: 1fr auto; }
+    .cve-score { grid-row: 1; grid-column: 2; }
+    .cve-desc { grid-column: span 2; }
+    .cve-date { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo">⬡</div>
+    <div>
+      <h1>Package Inspector</h1>
+      <p>CVE analysis · version audit · dependency risk</p>
+    </div>
+    <div class="badge">OSV · Free API</div>
+  </header>
+
+  <div class="input-card">
+    <div class="input-row">
+      <div class="field">
+        <label class="input-label">Package Name</label>
+        <input type="text" id="pkgName" placeholder="e.g. lodash, requests, log4j"
+               autocomplete="off" spellcheck="false" maxlength="200">
+      </div>
+      <div class="field">
+        <label class="input-label">Version</label>
+        <input type="text" id="pkgVersion" placeholder="1.0.0"
+               autocomplete="off" spellcheck="false" maxlength="100">
+      </div>
+      <div class="field">
+        <label class="input-label">Ecosystem</label>
+        <select id="pkgEco" onchange="updateHint()">
+          <option value="npm">npm (JS/TS)</option>
+          <option value="PyPI">PyPI (Python)</option>
+          <option value="Maven">Maven (Java)</option>
+          <option value="Go">Go</option>
+          <option value="crates.io">crates.io (Rust)</option>
+          <option value="RubyGems">RubyGems (Ruby)</option>
+          <option value="NuGet">NuGet (.NET)</option>
+          <option value="Packagist">Packagist (PHP)</option>
+        </select>
+      </div>
+      <button class="scan-btn" id="scanBtn" onclick="scan()">&#9654; Scan</button>
+    </div>
+    <div class="hint" id="hintText">// Paste a version string from package.json, requirements.txt, pom.xml, go.mod, etc.</div>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+  <div class="loading" id="loading"><div class="spinner"></div> <span id="loadingMsg">Querying OSV database...</span></div>
+
+  <div class="results" id="results">
+    <div class="pkg-info" id="pkgInfo"></div>
+    <div class="stats-grid" id="statsGrid"></div>
+    <div id="topCVE"></div>
+    <div class="section-header">
+      <div class="section-title">// CVE Vulnerabilities</div>
+      <div class="cve-count" id="cveCount"></div>
+    </div>
+    <div class="cve-list" id="cveList"></div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// Ecosystem registry handlers
+// getInfo(name, version) => { latest: string|null, releaseDate: string|null }
+// ============================================================
+const ecosystemMeta = {
+  npm: {
+    hint: '// package.json · e.g. lodash, express, react, axios',
+    placeholder: 'lodash, express, react',
+    async getInfo(name, version) {
+      const r = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
+      if (!r.ok) return {};
+      const d = await r.json();
+      return {
+        latest: d['dist-tags']?.latest ?? null,
+        releaseDate: d.time?.[version] ?? null
+      };
+    }
+  },
+  PyPI: {
+    hint: '// requirements.txt · e.g. requests, flask, django, numpy',
+    placeholder: 'requests, flask, numpy',
+    async getInfo(name, version) {
+      const r = await fetch(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
+      if (!r.ok) return {};
+      const d = await r.json();
+      const files = d.releases?.[version] ?? [];
+      return {
+        latest: d.info?.version ?? null,
+        releaseDate: files[0]?.upload_time ?? null
+      };
+    }
+  },
+  Maven: {
+    hint: '// pom.xml · format: groupId:artifactId  e.g. org.springframework:spring-core',
+    placeholder: 'org.springframework:spring-core',
+    async getInfo(name, version) {
+      const parts = name.split(':');
+      const q = parts.length >= 2
+        ? `g:${parts[0]}+AND+a:${parts[1]}`
+        : `a:${name}`;
+      const r = await fetch(
+        `https://search.maven.org/solrsearch/select?q=${q}&rows=1&wt=json`
+      );
+      if (!r.ok) return {};
+      const d = await r.json();
+      const doc = d.response?.docs?.[0];
+      return { latest: doc?.latestVersion ?? null };
+    }
+  },
+  Go: {
+    hint: '// go.mod · full module path  e.g. github.com/gin-gonic/gin',
+    placeholder: 'github.com/gin-gonic/gin',
+    async getInfo(name, version) {
+      // Go module proxy requires lowercase module path
+      const modPath = name.toLowerCase().split('/').map(encodeURIComponent).join('/');
+      const r = await fetch(`https://proxy.golang.org/${modPath}/@latest`);
+      if (!r.ok) return {};
+      const d = await r.json();
+      return {
+        latest: d.Version ?? null,
+        releaseDate: d.Time ?? null
+      };
+    }
+  },
+  'crates.io': {
+    hint: '// Cargo.toml · e.g. serde, tokio, clap, actix-web',
+    placeholder: 'serde, tokio, clap',
+    async getInfo(name, version) {
+      const r = await fetch(
+        `https://crates.io/api/v1/crates/${encodeURIComponent(name)}`,
+        { headers: { 'User-Agent': 'PackageInspector/1.0 (security research tool)' } }
+      );
+      if (!r.ok) return {};
+      const d = await r.json();
+      const vInfo = (d.versions ?? []).find(v => v.num === version);
+      return {
+        latest: d.crate?.newest_version ?? null,
+        releaseDate: vInfo?.created_at ?? null
+      };
+    }
+  },
+  RubyGems: {
+    hint: '// Gemfile · e.g. rails, sinatra, devise, nokogiri',
+    placeholder: 'rails, sinatra, devise',
+    async getInfo(name, version) {
+      const r = await fetch(
+        `https://rubygems.org/api/v1/gems/${encodeURIComponent(name)}.json`
+      );
+      if (!r.ok) return {};
+      const d = await r.json();
+      return { latest: d.version ?? null };
+    }
+  },
+  NuGet: {
+    hint: '// .csproj / packages.config · e.g. Newtonsoft.Json, Serilog',
+    placeholder: 'Newtonsoft.Json, Serilog',
+    async getInfo(name, version) {
+      const r = await fetch(
+        `https://api.nuget.org/v3-flatcontainer/${encodeURIComponent(name.toLowerCase())}/index.json`
+      );
+      if (!r.ok) return {};
+      const d = await r.json();
+      const versions = d.versions ?? [];
+      return { latest: versions[versions.length - 1] ?? null };
+    }
+  },
+  Packagist: {
+    hint: '// composer.json · format: vendor/package  e.g. laravel/framework',
+    placeholder: 'laravel/framework',
+    async getInfo(name, version) {
+      if (!name.includes('/')) return {};
+      const slash = name.indexOf('/');
+      const vendor = encodeURIComponent(name.slice(0, slash));
+      const pkg    = encodeURIComponent(name.slice(slash + 1));
+      const r = await fetch(`https://packagist.org/packages/${vendor}/${pkg}.json`);
+      if (!r.ok) return {};
+      const d = await r.json();
+      const vKeys = Object.keys(d.package?.versions ?? {})
+        .filter(v => /^\d/.test(v))  // stable: starts with digit, not dev-/v
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      return { latest: vKeys[0] ?? null };
+    }
+  }
+};
+
+// ============================================================
+// CVSS v3.1 Base Score Calculator
+// Spec: https://www.first.org/cvss/v3.1/specification-document
+// ============================================================
+function roundupCVSS(x) {
+  // Smallest value with 1 decimal place that is >= x
+  const int_input = Math.round(x * 100000);
+  if (int_input % 10000 === 0) return int_input / 100000;
+  return (Math.floor(int_input / 10000) + 1) / 10;
+}
+
+function calcCVSSv3(metricsStr) {
+  const m = {};
+  for (const part of metricsStr.split('/')) {
+    const colon = part.indexOf(':');
+    if (colon > 0) m[part.slice(0, colon)] = part.slice(colon + 1);
+  }
+
+  const AV = { N: 0.85, A: 0.62, L: 0.55, P: 0.20 }[m.AV] ?? 0;
+  const AC = { L: 0.77, H: 0.44 }[m.AC] ?? 0;
+  const S  = m.S === 'C';  // true = Scope Changed
+  const PR = S
+    ? { N: 0.85, L: 0.68, H: 0.50 }[m.PR] ?? 0
+    : { N: 0.85, L: 0.62, H: 0.27 }[m.PR] ?? 0;
+  const UI = { N: 0.85, R: 0.62 }[m.UI] ?? 0;
+  const C  = { N: 0, L: 0.22, H: 0.56 }[m.C]  ?? 0;
+  const I  = { N: 0, L: 0.22, H: 0.56 }[m.I]  ?? 0;
+  const A  = { N: 0, L: 0.22, H: 0.56 }[m.A]  ?? 0;
+
+  const ISCBase = 1 - (1 - C) * (1 - I) * (1 - A);
+  const ISC = S
+    ? 7.52 * (ISCBase - 0.029) - 3.25 * Math.pow(ISCBase - 0.02, 15)
+    : 6.42 * ISCBase;
+
+  if (ISC <= 0) return 0;
+
+  const Exploitability = 8.22 * AV * AC * PR * UI;
+  const raw = S
+    ? Math.min(1.08 * (ISC + Exploitability), 10)
+    : Math.min(ISC + Exploitability, 10);
+
+  return roundupCVSS(raw);
+}
+
+function parseCVSSVector(vector) {
+  if (!vector) return 0;
+  // Already a plain number (some sources return numeric score directly)
+  const num = parseFloat(vector);
+  if (!isNaN(num) && String(num) === String(vector).trim()) return num;
+
+  // CVSS v3.x vector: CVSS:3.1/AV:N/AC:L/...
+  const v3 = vector.match(/^CVSS:3\.[01]\/(.+)$/i);
+  if (v3) return calcCVSSv3(v3[1]);
+
+  // CVSS v4.0 vector – full calculator not implemented; fall through to database_specific
+  return 0;
+}
+
+// ============================================================
+// Score extraction from an OSV vulnerability object
+// ============================================================
+function getScore(vuln) {
+  let max = 0;
+
+  // Primary: parse CVSS vectors from severity array
+  if (Array.isArray(vuln.severity)) {
+    for (const s of vuln.severity) {
+      if (!s.score) continue;
+      const score = parseCVSSVector(s.score);
+      if (score > max) max = score;
+    }
+  }
+
+  // Secondary: pre-computed scores sometimes buried in database_specific
+  if (max === 0 && vuln.database_specific) {
+    const ds = vuln.database_specific;
+    if (typeof ds.cvss_v3 === 'number')        max = ds.cvss_v3;
+    else if (typeof ds.cvss?.score === 'number') max = ds.cvss.score;
+    else if (ds.severity) {
+      const sev = String(ds.severity).toUpperCase();
+      if      (sev === 'CRITICAL') max = 9.5;
+      else if (sev === 'HIGH')     max = 8.0;
+      else if (sev === 'MEDIUM')   max = 5.0;
+      else if (sev === 'LOW')      max = 2.0;
+    }
+  }
+
+  return max > 0 ? max : null;
+}
+
+function scoreClass(score) {
+  if (score === null) return 'none';
+  if (score >= 9.0) return 'critical';
+  if (score >= 7.0) return 'high';
+  if (score >= 4.0) return 'medium';
+  return 'low';
+}
+
+function scoreColor(score) {
+  return `score-${scoreClass(score)}`;
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+function ageString(date) {
+  if (!date) return 'Unknown';
+  const d = new Date(date);
+  if (isNaN(d)) return 'Unknown';
+  const days = Math.floor((Date.now() - d) / 86400000);
+  if (days < 30)  return `${days}d ago`;
+  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
+  return `${(days / 365).toFixed(1)}y ago`;
+}
+
+function ageColor(date) {
+  if (!date) return 'info';
+  const years = (Date.now() - new Date(date)) / (1000 * 60 * 60 * 24 * 365);
+  if (years > 5) return 'danger';
+  if (years > 3) return 'warn';
+  if (years > 1) return 'info';
+  return 'ok';
+}
+
+function formatDate(date) {
+  if (!date) return '—';
+  const d = new Date(date);
+  if (isNaN(d)) return '—';
+  return d.toISOString().slice(0, 10);
+}
+
+/** Only allow http/https URLs — prevents javascript: injection from OSV data */
+function safeUrl(url) {
+  if (!url) return '#';
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return '#';
+    return url;
+  } catch {
+    return '#';
+  }
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showError(msg) {
+  const e = document.getElementById('errorBox');
+  e.textContent = msg;          // textContent, not innerHTML — no escaping needed
+  e.style.display = 'block';
+}
+
+function hideError() {
+  document.getElementById('errorBox').style.display = 'none';
+}
+
+function setLoading(msg) {
+  document.getElementById('loadingMsg').textContent = msg;
+}
+
+function updateHint() {
+  const eco  = document.getElementById('pkgEco').value;
+  const meta = ecosystemMeta[eco];
+  if (!meta) return;
+  document.getElementById('hintText').textContent = meta.hint;
+  document.getElementById('pkgName').placeholder  = meta.placeholder;
+}
+
+// ============================================================
+// Main scan function
+// ============================================================
+let _scanning = false;
+
+async function scan() {
+  if (_scanning) return;
+
+  const name    = document.getElementById('pkgName').value.trim();
+  const version = document.getElementById('pkgVersion').value.trim();
+  const eco     = document.getElementById('pkgEco').value;
+
+  if (!name)    { showError('Please enter a package name.');   return; }
+  if (!version) { showError('Please enter a version number.'); return; }
+
+  // Basic input sanity – reject obviously malformed inputs
+  if (name.length > 200 || version.length > 100) {
+    showError('Input too long.'); return;
+  }
+
+  hideError();
+  _scanning = true;
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('scanBtn').disabled = true;
+
+  try {
+    // 1 — Query OSV vulnerability database
+    setLoading('Querying OSV vulnerability database...');
+    const osvRes = await fetch('https://api.osv.dev/v1/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        version: version,
+        package: { name: name, ecosystem: eco }
+      })
+    });
+    if (!osvRes.ok) throw new Error(`OSV API returned ${osvRes.status}`);
+    const osvData = await osvRes.json();
+    const vulns   = osvData.vulns ?? [];
+
+    // 2 — Query package registry for latest version + release date
+    setLoading('Fetching package registry info...');
+    let registryInfo = {};
+    try {
+      const handler = ecosystemMeta[eco];
+      if (handler) registryInfo = await handler.getInfo(name, version) ?? {};
+    } catch { /* registry unavailable — not fatal */ }
+
+    document.getElementById('loading').style.display = 'none';
+    renderResults(name, version, eco, vulns, registryInfo);
+
+  } catch (e) {
+    document.getElementById('loading').style.display = 'none';
+    showError(`Error: ${e.message}`);
+  } finally {
+    _scanning = false;
+    document.getElementById('scanBtn').disabled = false;
+  }
+}
+
+// ============================================================
+// Render
+// ============================================================
+function renderResults(name, version, eco, vulns, registry) {
+  // Sort by CVSS score descending
+  vulns.sort((a, b) => (getScore(b) ?? 0) - (getScore(a) ?? 0));
+
+  const { latest = null, releaseDate = null } = registry;
+  const isLatest   = latest && latest === version;
+  const maxScore   = vulns.length ? getScore(vulns[0]) : null;
+  const ageStr     = ageString(releaseDate);
+  const ageCls     = releaseDate ? ageColor(releaseDate) : 'info';
+
+  // --- Package info bar ---
+  document.getElementById('pkgInfo').innerHTML =
+    `<div class="pkg-name">${escHtml(name)}</div>` +
+    `<div class="version-chip queried">queried: ${escHtml(version)}</div>` +
+    (latest ? `<div class="version-chip latest">latest: ${escHtml(latest)}</div>` : '') +
+    `<div class="pkg-meta">ecosystem: <span>${escHtml(eco)}</span></div>` +
+    (releaseDate ? `<div class="pkg-meta">released: <span>${escHtml(formatDate(releaseDate))}</span></div>` : '');
+
+  // --- Stats grid ---
+  const cvssCard = maxScore !== null
+    ? scoreClass(maxScore) === 'critical' || scoreClass(maxScore) === 'high' ? 'danger'
+    : scoreClass(maxScore) === 'medium' ? 'warn'
+    : 'ok'
+    : 'info';
+
+  document.getElementById('statsGrid').innerHTML =
+    `<div class="stat-card ${ageCls}">
+      <div class="stat-label">Version Age</div>
+      <div class="stat-value">${releaseDate ? escHtml(ageStr) : '?'}</div>
+      <div class="stat-sub">${releaseDate ? escHtml(formatDate(releaseDate)) : 'No date data'}</div>
+    </div>
+    <div class="stat-card ${vulns.length > 0 ? 'danger' : 'ok'}">
+      <div class="stat-label">CVEs Found</div>
+      <div class="stat-value">${vulns.length}</div>
+      <div class="stat-sub">${vulns.length === 0 ? 'No known vulns' : 'Known vulnerabilities'}</div>
+    </div>
+    <div class="stat-card ${cvssCard}">
+      <div class="stat-label">Highest CVSS</div>
+      <div class="stat-value">${maxScore !== null ? maxScore.toFixed(1) : '—'}</div>
+      <div class="stat-sub">${maxScore !== null ? escHtml(scoreClass(maxScore).toUpperCase()) : 'No score data'}</div>
+    </div>
+    <div class="stat-card ${isLatest ? 'ok' : latest ? 'warn' : 'info'}">
+      <div class="stat-label">Latest Version</div>
+      <div class="stat-value" style="font-size:15px;margin-top:4px">${escHtml(latest ?? '?')}</div>
+      <div class="stat-sub">${isLatest ? '&#10003; You are current' : latest ? '&#9888; Update available' : 'Registry unavailable'}</div>
+    </div>`;
+
+  // --- Top CVE banner ---
+  let topHtml = '';
+  if (vulns.length > 0 && maxScore !== null && maxScore > 0) {
+    const top = vulns[0];
+    const summary = escHtml((top.summary ?? '').slice(0, 90));
+    topHtml =
+      `<div class="top-cve-banner">
+        <div>
+          <div class="top-cve-label">&#9650; Highest severity vulnerability</div>
+          <div class="top-cve-id">${escHtml(top.id)}</div>
+          <div style="font-size:12px;color:#888;font-family:var(--mono);margin-top:4px">${summary}${(top.summary ?? '').length > 90 ? '&hellip;' : ''}</div>
+        </div>
+        <div class="top-cve-score">${maxScore.toFixed(1)}</div>
+      </div>`;
+  }
+  document.getElementById('topCVE').innerHTML = topHtml;
+
+  // --- CVE count ---
+  document.getElementById('cveCount').textContent = `${vulns.length} found`;
+
+  // --- CVE list ---
+  const cveList = document.getElementById('cveList');
+  if (vulns.length === 0) {
+    cveList.innerHTML =
+      `<div class="no-cve">&#10003; No known vulnerabilities for ${escHtml(name)}@${escHtml(version)}` +
+      `<p>Source: OSV.dev — Google's Open Source Vulnerability database</p></div>`;
+  } else {
+    cveList.innerHTML = vulns.map(v => {
+      const score     = getScore(v);
+      const cls       = scoreClass(score);
+      const rawLink   = v.references?.[0]?.url ?? `https://osv.dev/vulnerability/${v.id}`;
+      const link      = safeUrl(rawLink);   // validate — reject javascript: etc.
+      const published = formatDate(v.published);
+
+      // Affected version ranges
+      let rangesHtml = '';
+      if (v.affected?.[0]?.ranges) {
+        for (const r of v.affected[0].ranges.slice(0, 2)) {
+          if (r.events) {
+            const intro = r.events.find(e => e.introduced)?.introduced;
+            const fixed = r.events.find(e => e.fixed)?.fixed;
+            if (intro || fixed) {
+              rangesHtml +=
+                `<span class="affected-tag">${intro ? `&ge; ${escHtml(intro)}` : ''}${fixed ? ` &lt; ${escHtml(fixed)}` : ''}</span>`;
+            }
+          }
+        }
+      }
+
+      const desc = v.summary ?? v.details?.slice(0, 120) ?? 'No description available';
+
+      return (
+        `<a class="cve-item ${cls}" href="${escHtml(link)}" target="_blank" rel="noopener noreferrer">
+          <div>
+            <div class="cve-id">${escHtml(v.id)}</div>
+            <div class="cve-severity-label">${escHtml(cls.toUpperCase())}</div>
+            ${rangesHtml ? `<div style="margin-top:6px">${rangesHtml}</div>` : ''}
+          </div>
+          <div>
+            <div class="${scoreColor(score)} cve-score">${score !== null && score > 0 ? score.toFixed(1) : '—'}</div>
+            <div class="cve-severity-label">CVSS</div>
+          </div>
+          <div class="cve-desc">${escHtml(desc)}${(v.details ?? '').length > 120 ? '&hellip;' : ''}</div>
+          <div class="cve-date">${escHtml(published)}</div>
+        </a>`
+      );
+    }).join('');
+  }
+
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Allow Enter key to trigger scan
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') scan();
+});
+</script>
+</body>
+</html>
