@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit'
 import { scanPackage }                 from '@/lib/osv'
-import { getRegistryInfo }             from '@/lib/registry'
+import { getRegistryInfo, getRegistryUrl } from '@/lib/registry'
 import { ECOSYSTEMS }                  from '@/lib/types'
 import { normalizeVersion }            from '@/lib/detect'
 
-const RATE_LIMIT  = parseInt(process.env.RATE_LIMIT_MAX        ?? '30',    10)
-const RATE_WINDOW = parseInt(process.env.RATE_LIMIT_WINDOW_MS  ?? '60000', 10)
+// Guard against NaN (e.g. RATE_LIMIT_MAX=abc) and non-positive values.
+// A NaN limit would cause timestamps.length >= NaN → always false → rate limiter never fires.
+const RATE_LIMIT  = Math.max(1,    parseInt(process.env.RATE_LIMIT_MAX       ?? '30',    10) || 30)
+const RATE_WINDOW = Math.max(1000, parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? '60000', 10) || 60000)
 
 // Characters that must never appear in a sanitized package name or version.
 // Applied AFTER normalization so that raw range operators (^, ~, >, <, =) are
@@ -101,12 +103,18 @@ export async function POST(req: NextRequest) {
       getRegistryInfo(ecosystem, rawName, cleanVersion),
     ])
 
-    // Warn when neither the registry knows the package nor OSV found any CVEs.
-    // This usually means the user entered the wrong name or wrong ecosystem.
-    const warning =
-      registry.latest === null && vulns.length === 0
-        ? 'No data found in registry or vulnerability database — double-check the package name and ecosystem.'
-        : undefined
+    // ── Build human-readable warning ─────────────────────────────────────
+    // Priority: version-not-found > package-not-found > (no warning)
+    let warning: string | undefined
+    if (registry.versionExists === false) {
+      warning =
+        `Version "${cleanVersion}" was not found in the ${ecosystem} registry. ` +
+        `Check for typos — the package exists but this exact version may not.`
+    } else if (registry.latest === null && vulns.length === 0) {
+      warning =
+        'No data found in registry or vulnerability database — ' +
+        'double-check the package name and ecosystem.'
+    }
 
     return NextResponse.json(
       {
@@ -117,6 +125,8 @@ export async function POST(req: NextRequest) {
         ecosystem,
         latest:          registry.latest,
         releaseDate:     registry.releaseDate,
+        registryUrl:     getRegistryUrl(ecosystem, rawName, cleanVersion) ?? undefined,
+        ...(registry.versionExists !== null && { versionExists: registry.versionExists }),
         vulns,
         warning,
       },

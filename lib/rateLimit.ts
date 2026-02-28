@@ -45,10 +45,11 @@ export function checkRateLimit(
 }
 
 export function getClientIp(req: NextRequest): string {
+  // req.ip is set by the platform runtime (Vercel, Edge) and cannot be spoofed
+  // by the client. It exists at runtime but is not yet in the Next.js typedefs.
+  const platformIp = (req as NextRequest & { ip?: string }).ip
   return (
-    // req.ip is set by the platform runtime (Vercel, Edge) and cannot be
-    // spoofed by the client — prefer it over any header-based approach.
-    req.ip ??
+    platformIp ??
     // Cloudflare always rewrites this; safe to trust when CF is the ingress.
     req.headers.get('cf-connecting-ip') ??
     // x-forwarded-for and x-real-ip can be faked on self-hosted deployments

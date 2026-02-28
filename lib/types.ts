@@ -48,13 +48,15 @@ export interface VulnerabilityEntry {
 
 export interface InspectResult {
   name:             string
-  version:          string   // normalized (range operators stripped)
-  originalVersion?: string   // raw input if it differed from normalized
+  version:          string         // normalized (range operators stripped)
+  originalVersion?: string         // raw input if it differed from normalized
   ecosystem:        string
   latest:           string | null
   releaseDate:      string | null
+  registryUrl?:     string         // direct link to this version on its registry
+  versionExists?:   boolean        // false = version not found in registry
   vulns:            VulnerabilityEntry[]
-  warning?:         string   // shown when package not found in registry
+  warning?:         string         // shown when package not found in registry
 }
 
 export interface InspectError {

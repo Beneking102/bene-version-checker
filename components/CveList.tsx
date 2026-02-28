@@ -112,6 +112,9 @@ export default function CveList({ result }: { result: InspectResult }) {
           <p className="text-[12px] text-[#6b7a94] mt-1.5">
             Source: OSV.dev — Google&apos;s Open Source Vulnerability database
           </p>
+          <p className="text-[11px] text-[#4a5568] mt-2 max-w-sm mx-auto leading-relaxed">
+            OSV only reports publicly disclosed CVEs. Always verify manually and review the package&apos;s own changelog and security advisories.
+          </p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
