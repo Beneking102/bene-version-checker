@@ -2,6 +2,8 @@
 
 Shows which releases of a package have known vulnerabilities and which one to use instead. Works for npm, PyPI, Maven, Go, crates.io, RubyGems, NuGet and Packagist.
 
+**Use it: [version-checker.benedikt-pkr.info](https://version-checker.benedikt-pkr.info)**
+
 ![CI](https://github.com/Beneking102/bene-version-checker/actions/workflows/ci.yml/badge.svg)
 ![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)
 
