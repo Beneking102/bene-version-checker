@@ -1,0 +1,173 @@
+@import "tailwindcss";
+@import "@fontsource-variable/funnel-display";
+@import "@fontsource-variable/funnel-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --color-*: initial;
+  --color-ink: #080d19;
+  --color-surface: #101829;
+  --color-raised: #18233a;
+  --color-line: #263654;
+  --color-text: #edf2fc;
+  --color-soft: #a9b7d1;
+  --color-sky: #84b8ff;
+  --color-dusk: #f2b8a0;
+  --color-critical: #ff7486;
+  --color-high: #ffa267;
+  --color-medium: #f3d266;
+  --color-low: #7fd6cf;
+  --color-unknown: #b6bfd0;
+
+  --font-sans: "Funnel Sans Variable", system-ui, sans-serif;
+  --font-display: "Funnel Display Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-ink);
+    color: var(--color-text);
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: 1.5rem;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* One continuous light over the whole page instead of separate coloured blocks. */
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+    background-color: var(--color-ink);
+    background-image:
+      radial-gradient(in oklab 76rem 46rem at 78% -10rem, rgb(132 184 255 / 0.27), rgb(132 184 255 / 0.09) 46%, transparent 74%),
+      radial-gradient(in oklab 58rem 44rem at -6% 30rem, rgb(150 130 235 / 0.16), rgb(150 130 235 / 0.05) 48%, transparent 74%),
+      radial-gradient(in oklab 80rem 44rem at 60% 100%, rgb(132 184 255 / 0.13), transparent 70%);
+    background-repeat: no-repeat;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  p { text-wrap: pretty; }
+
+  button, label, summary { cursor: pointer; }
+
+  :focus-visible {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 3px;
+    border-radius: 0.375rem;
+  }
+
+  ::selection { background: rgb(132 184 255 / 0.32); }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+}
+
+@layer components {
+  /* A surface whose edge fades from light to dark, so it has no hard outline. */
+  .panel {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(in oklab 160deg, rgb(24 35 58 / 0.96), rgb(14 21 37 / 0.96) 60%) padding-box,
+      linear-gradient(in oklab 160deg, rgb(132 184 255 / 0.45), rgb(242 184 160 / 0.16) 40%, rgb(38 54 84 / 0.55)) border-box;
+  }
+
+  .action {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding-inline: 1.125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 180ms, color 180ms, box-shadow 180ms, opacity 180ms;
+  }
+  .action-main {
+    background: linear-gradient(in oklab 115deg, #a5ccff, var(--color-sky) 50%, #8fa8ff);
+    color: #071022;
+    box-shadow: 0 0.75rem 2.25rem -0.9rem rgb(132 184 255 / 0.6);
+  }
+  .action-main:hover { box-shadow: 0 0.9rem 2.6rem -0.7rem rgb(132 184 255 / 0.85); }
+  .action-quiet { background: rgb(132 184 255 / 0.09); color: var(--color-text); }
+  .action-quiet:hover { background: rgb(132 184 255 / 0.17); }
+
+  .link {
+    color: var(--color-sky);
+    text-decoration: underline;
+    text-decoration-color: rgb(132 184 255 / 0.4);
+    text-underline-offset: 0.2em;
+    transition: text-decoration-color 180ms;
+  }
+  .link:hover { text-decoration-color: currentcolor; }
+
+  /* Runs over the full window width and fades out on every side. */
+  .release-field {
+    position: absolute;
+    z-index: -10;
+    top: -7rem;
+    left: 50%;
+    width: 100vw;
+    height: calc(100% + 11rem);
+    translate: -50%;
+    pointer-events: none;
+    opacity: 0.3;
+    mask-image: radial-gradient(in oklab 70% 32% at 92% 14%, #000 15%, transparent);
+  }
+  @media (width >= 64rem) {
+    .release-field {
+      opacity: 1;
+      mask-image: radial-gradient(in oklab 40% 58% at 76% 44%, #000 25%, transparent);
+    }
+  }
+
+  .choice {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    border-radius: 0.75rem;
+    padding-inline: 0.875rem;
+    color: var(--color-soft);
+    transition: background-color 180ms, color 180ms;
+  }
+  .choice:hover { background: rgb(132 184 255 / 0.08); color: var(--color-text); }
+  .choice:has(:checked) { background: rgb(132 184 255 / 0.2); color: var(--color-text); font-weight: 600; }
+  .choice:has(:focus-visible) { outline: 2px solid var(--color-sky); outline-offset: 2px; }
+
+  .field {
+    min-height: 3.25rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line);
+    background: rgb(8 13 25 / 0.75);
+    padding-inline: 1rem;
+    color: var(--color-text);
+    transition: border-color 180ms;
+  }
+  .field:hover { border-color: rgb(132 184 255 / 0.45); }
+  .field::placeholder { color: var(--color-soft); opacity: 0.85; }
+
+  .waiting { animation: wait 1.4s ease-in-out infinite alternate; }
+
+  .arrive { animation: arrive 480ms var(--ease-out-soft) backwards; }
+}
+
+@keyframes wait {
+  from { opacity: 0.35; }
+}
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(0.75rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
